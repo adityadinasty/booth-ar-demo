@@ -1,6 +1,7 @@
 import Image from "next/image"
 
 import { ArButton } from "@/components/ar-button"
+import { ArQrCard } from "@/components/ar-qr-card"
 import { AR_FEATURES, AR_IMAGE, BOOTH } from "@/lib/constants"
 
 export function ArSection() {
@@ -41,6 +42,7 @@ export function ArSection() {
           >
             Lihat dalam AR
           </ArButton>
+          <ArQrCard />
         </div>
 
         <div className="order-1 flex justify-center md:order-2">

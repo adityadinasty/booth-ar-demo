@@ -35,6 +35,8 @@ export const STORY = {
   highlights: { icon: LucideIcon; title: string; description: string }[]
 }
 
+export const SITE_URL = "https://booth-ar-demo.vercel.app"
+
 export const BOOTH = {
   name: "Booth Otomotif Modern",
   size: "6 × 6 m",
