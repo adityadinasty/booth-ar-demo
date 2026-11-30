@@ -145,9 +145,9 @@ export function BoothViewer({
           shadow-softness="0.9"
           interaction-prompt="none"
           // `ar` + `ar-modes` mengaktifkan AR. Urutan = prioritas:
-          // webxr (Android Chrome) → scene-viewer (Android/ARCore) → quick-look (iOS).
+          // scene-viewer (Android/ARCore, paling stabil di Chrome) → webxr → quick-look (iOS Safari).
           ar
-          ar-modes="webxr scene-viewer quick-look"
+          ar-modes="scene-viewer webxr quick-look"
           ar-scale="fixed"
           class="size-full cursor-grab bg-transparent active:cursor-grabbing"
           style={{ "--poster-color": "transparent" } as React.CSSProperties}
