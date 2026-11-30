@@ -5,6 +5,7 @@ import type { ModelViewerElement } from "@google/model-viewer"
 import { Info, Loader2, ScanLine } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { useArSupport } from "@/lib/use-ar-support"
 
 /** id default elemen <model-viewer> yang dirender oleh <BoothViewer />. */
 export const BOOTH_VIEWER_ID = "booth-viewer"
@@ -73,6 +74,7 @@ export function ArButton({
   disabled,
   ...props
 }: ArButtonProps) {
+  const support = useArSupport()
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -99,6 +101,18 @@ export function ArButton({
   }
 
   const preload = () => void preloadViewer(viewerId).catch(() => {})
+
+  if (support === "checking") return null
+
+  // AR tidak tersedia: sembunyikan tombol, tampilkan badge.
+  if (support === "unsupported") {
+    return (
+      <span className="inline-flex h-10 items-center gap-2 rounded-full border border-border bg-muted px-4 text-sm font-medium text-muted-foreground">
+        <Info className="size-4" />
+        Perangkat ini belum mendukung AR
+      </span>
+    )
+  }
 
   return (
     <>
