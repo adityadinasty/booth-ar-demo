@@ -118,7 +118,7 @@ export const GALLERY_IMAGES: GalleryImage[] = [
 ]
 
 export const VIEWER = {
-  model: "/models/booth.glb",
+  model: "/models/property_exhibitions_booth.glb",
   poster: "/images/booth-cover.jpg",
   // Opsional: file .usdz untuk iOS Quick Look, mis. "/models/booth.usdz"
   iosModel: undefined as string | undefined,

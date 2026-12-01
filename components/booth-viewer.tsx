@@ -135,8 +135,10 @@ export function BoothViewer({
           reveal="auto"
           camera-controls
           camera-orbit={DEFAULT_ORBIT}
-          min-camera-orbit="auto auto 4m"
-          max-camera-orbit="auto 88deg 22m"
+          // Batas zoom relatif terhadap ukuran model (auto), bukan meter tetap,
+          // sehingga model dengan skala berbeda tetap terlihat utuh.
+          min-camera-orbit="auto auto 40%"
+          max-camera-orbit="auto 88deg 300%"
           // pan-y: swipe vertikal tetap menggulir halaman di mobile.
           touch-action="pan-y"
           auto-rotate-delay="1500"

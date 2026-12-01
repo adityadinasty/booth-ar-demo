@@ -102,8 +102,8 @@ function CameraOverlay({ onClose }: { onClose: () => void }) {
           loading="eager"
           camera-controls
           camera-orbit="-35deg 72deg auto"
-          min-camera-orbit="auto auto 3m"
-          max-camera-orbit="auto 95deg 20m"
+          min-camera-orbit="auto auto 40%"
+          max-camera-orbit="auto 95deg 300%"
           touch-action="none"
           environment-image="neutral"
           shadow-intensity="1"
