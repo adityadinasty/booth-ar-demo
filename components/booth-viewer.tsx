@@ -121,7 +121,7 @@ export function BoothViewer({
     <div className={cn("w-full", className)}>
       <div
         ref={containerRef}
-        className="relative h-[380px] w-full overflow-hidden rounded-3xl border border-border bg-[radial-gradient(ellipse_at_50%_85%,#e2e8f5_0%,#f5f6f8_55%,#fafafa_100%)] md:h-[560px]"
+        className="relative h-[380px] w-full overflow-hidden rounded-3xl border border-border bg-[radial-gradient(ellipse_at_50%_60%,#dde5f0_0%,#c3cfe0_55%,#a6b6cd_100%)] md:h-[560px]"
       >
         <model-viewer
           ref={viewerRef}
