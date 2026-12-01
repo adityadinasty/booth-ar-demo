@@ -5,6 +5,7 @@ import type { ModelViewerElement } from "@google/model-viewer"
 import { Info, Loader2, ScanLine } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { CameraModeButton } from "@/components/camera-mode"
 import { useArSupport } from "@/lib/use-ar-support"
 
 /** id default elemen <model-viewer> yang dirender oleh <BoothViewer />. */
@@ -107,10 +108,13 @@ export function ArButton({
   // AR tidak tersedia: sembunyikan tombol, tampilkan badge.
   if (support === "unsupported") {
     return (
-      <span className="inline-flex h-10 items-center gap-2 rounded-full border border-border bg-muted px-4 text-sm font-medium text-muted-foreground">
-        <Info className="size-4" />
-        Perangkat ini belum mendukung AR
-      </span>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="inline-flex h-10 items-center gap-2 rounded-full border border-border bg-muted px-4 text-sm font-medium text-muted-foreground">
+          <Info className="size-4" />
+          Perangkat ini belum mendukung AR
+        </span>
+        <CameraModeButton />
+      </div>
     )
   }
 
