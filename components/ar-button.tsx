@@ -133,6 +133,10 @@ export function ArButton({
         {children}
       </Button>
 
+      {/* Deteksi AR di Android tidak 100% akurat (Chrome bisa melapor "didukung"
+          walau ARCore gagal), jadi Mode Kamera selalu tersedia sebagai cadangan. */}
+      <CameraModeButton className="h-10 rounded-full border border-border bg-white px-4 text-sm text-ink hover:bg-muted" />
+
       {message && (
         <div
           role="status"
