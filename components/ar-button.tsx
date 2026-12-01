@@ -119,7 +119,7 @@ export function ArButton({
   }
 
   return (
-    <>
+    <div className="flex flex-wrap items-center gap-3">
       <Button
         type="button"
         disabled={disabled || busy}
@@ -147,6 +147,6 @@ export function ArButton({
           {message}
         </div>
       )}
-    </>
+    </div>
   )
 }

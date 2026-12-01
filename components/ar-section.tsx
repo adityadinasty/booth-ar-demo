@@ -36,12 +36,14 @@ export function ArSection() {
               </li>
             ))}
           </ul>
-          <ArButton
-            size="lg"
-            className="mt-9 h-12 rounded-full bg-ink px-6 text-sm text-white hover:bg-ink/85"
-          >
-            Lihat dalam AR
-          </ArButton>
+          <div className="mt-9">
+            <ArButton
+              size="lg"
+              className="h-12 rounded-full bg-ink px-6 text-sm text-white hover:bg-ink/85"
+            >
+              Lihat dalam AR
+            </ArButton>
+          </div>
           <ArQrCard />
         </div>
 
