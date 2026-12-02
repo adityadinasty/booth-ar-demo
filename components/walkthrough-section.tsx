@@ -1,246 +1,393 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
-import Image from "next/image"
-import { Footprints, Hand, Loader2, Mouse, MoveUp, X } from "lucide-react"
+import { Footprints, MapPin, Move, X } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
-import { VIEWER } from "@/lib/constants"
-import { createWalkthrough, type WalkthroughEngine } from "@/lib/walkthrough-engine"
+import { PROPOSAL_URL, VIEWER, WALKTHROUGH_POIS } from "@/lib/constants"
+import {
+  createWalkthrough,
+  type FrameState,
+  type WalkthroughEngine,
+  type WalkthroughInfo,
+} from "@/lib/walkthrough-engine"
 
-const STICK_RADIUS = 48
+const MAP_SIZE = 100
+const MAP_PAD = 6
 
-function Joystick({ onMove }: { onMove: (x: number, y: number) => void }) {
-  const [offset, setOffset] = useState({ x: 0, y: 0 })
-  const origin = useRef<{ x: number; y: number } | null>(null)
-
-  const update = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!origin.current) return
-    let dx = e.clientX - origin.current.x
-    let dy = e.clientY - origin.current.y
-    const len = Math.hypot(dx, dy)
-    if (len > STICK_RADIUS) {
-      dx = (dx / len) * STICK_RADIUS
-      dy = (dy / len) * STICK_RADIUS
-    }
-    setOffset({ x: dx, y: dy })
-    onMove(dx / STICK_RADIUS, -dy / STICK_RADIUS)
-  }
-
-  const end = () => {
-    origin.current = null
-    setOffset({ x: 0, y: 0 })
-    onMove(0, 0)
-  }
+export function WalkthroughSection() {
+  const [open, setOpen] = useState(false)
 
   return (
-    <div
-      className="absolute bottom-8 left-6 size-32 touch-none select-none rounded-full border border-white/40 bg-black/25 backdrop-blur-sm"
-      onPointerDown={(e) => {
-        e.currentTarget.setPointerCapture(e.pointerId)
-        const rect = e.currentTarget.getBoundingClientRect()
-        origin.current = {
-          x: rect.left + rect.width / 2,
-          y: rect.top + rect.height / 2,
-        }
-        update(e)
-      }}
-      onPointerMove={update}
-      onPointerUp={end}
-      onPointerCancel={end}
-      aria-label="Joystick untuk berjalan"
+    <section
+      id="walkthrough"
+      className="mx-auto max-w-6xl scroll-mt-20 px-5 pt-20 md:pt-28"
     >
-      <div
-        className="absolute left-1/2 top-1/2 size-14 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/80 shadow-lg"
-        style={{ transform: `translate(calc(-50% + ${offset.x}px), calc(-50% + ${offset.y}px))` }}
-      />
-    </div>
+      <div className="relative overflow-hidden rounded-3xl bg-ink p-8 text-white md:p-14">
+        <div className="absolute -right-24 -top-24 size-72 rounded-full bg-brand/30 blur-3xl" />
+        <div className="relative max-w-xl">
+          <p className="text-xs font-medium uppercase tracking-[0.18em] text-blue-300">
+            Virtual Walkthrough
+          </p>
+          <h2 className="mt-3 text-balance text-3xl font-semibold tracking-tight md:text-4xl">
+            Masuk dan Jelajahi Booth
+          </h2>
+          <p className="mt-4 leading-relaxed text-white/70">
+            Berjalan langsung di dalam booth dari sudut pandang pengunjung.
+            Gunakan keyboard (WASD) atau joystick di ponsel, lalu lompat ke
+            titik minat lewat denah mini.
+          </p>
+          <div className="mt-8">
+            <Button
+              size="lg"
+              className="h-12 rounded-full bg-white px-6 text-ink hover:bg-white/90"
+              onClick={() => setOpen(true)}
+            >
+              <Footprints className="size-4" />
+              Masuk ke Booth
+            </Button>
+          </div>
+        </div>
+      </div>
+      {open && <WalkthroughOverlay onClose={() => setOpen(false)} />}
+    </section>
   )
 }
 
 function WalkthroughOverlay({ onClose }: { onClose: () => void }) {
-  const containerRef = useRef<HTMLDivElement>(null)
+  const canvasRef = useRef<HTMLDivElement>(null)
   const engineRef = useRef<WalkthroughEngine | null>(null)
+  const markerRefs = useRef<(HTMLButtonElement | null)[]>([])
+  const dotRef = useRef<SVGGElement>(null)
   const [progress, setProgress] = useState(0)
   const [ready, setReady] = useState(false)
-  const [failed, setFailed] = useState(false)
-  const [locked, setLocked] = useState(false)
-  const [moved, setMoved] = useState(false)
-  const [touch, setTouch] = useState(false)
+  const [error, setError] = useState(false)
+  const [bounds, setBounds] = useState<WalkthroughInfo["bounds"] | null>(null)
+  const [showHint, setShowHint] = useState(true)
+  const [activePoi, setActivePoi] = useState<number | null>(null)
+  const [coarse, setCoarse] = useState(false)
+  const boundsRef = useRef<WalkthroughInfo["bounds"] | null>(null)
+
+  const goTo = useCallback((index: number) => {
+    const poi = WALKTHROUGH_POIS[index]
+    if (!poi) return
+    engineRef.current?.teleport(
+      poi.stand[0],
+      poi.stand[1],
+      poi.marker[0],
+      poi.marker[2]
+    )
+    setActivePoi(index)
+    setShowHint(false)
+  }, [])
 
   useEffect(() => {
-    setTouch(window.matchMedia("(pointer: coarse)").matches)
+    setCoarse(window.matchMedia("(pointer: coarse)").matches)
+    const prev = document.body.style.overflow
     document.body.style.overflow = "hidden"
     return () => {
-      document.body.style.overflow = ""
+      document.body.style.overflow = prev
     }
   }, [])
 
   useEffect(() => {
-    const container = containerRef.current
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose()
+      const n = Number(e.key)
+      if (n >= 1 && n <= WALKTHROUGH_POIS.length) goTo(n - 1)
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [onClose, goTo])
+
+  useEffect(() => {
+    const container = canvasRef.current
     if (!container) return
-    let cancelled = false
+    let disposed = false
+
+    const project = (x: number, z: number) => {
+      const b = boundsRef.current
+      if (!b) return null
+      const w = b[2] - b[0]
+      const d = b[3] - b[1]
+      const scale = (MAP_SIZE - MAP_PAD * 2) / Math.max(w, d)
+      return [
+        MAP_SIZE / 2 + (x - (b[0] + b[2]) / 2) * scale,
+        MAP_SIZE / 2 + (z - (b[1] + b[3]) / 2) * scale,
+      ] as const
+    }
+
+    const onFrame = (s: FrameState) => {
+      s.markers.forEach((m, i) => {
+        const el = markerRefs.current[i]
+        if (!el) return
+        if (!m.visible) {
+          el.style.opacity = "0"
+          el.style.pointerEvents = "none"
+          return
+        }
+        const scale = Math.min(1, Math.max(0.6, 5 / Math.max(m.distance, 1)))
+        el.style.opacity = "1"
+        el.style.pointerEvents = "auto"
+        el.style.transform = `translate(${m.x}px, ${m.y}px) translate(-50%, -50%) scale(${scale})`
+      })
+      const p = project(s.x, s.z)
+      if (p && dotRef.current) {
+        dotRef.current.setAttribute(
+          "transform",
+          `translate(${p[0]} ${p[1]}) rotate(${(-s.yaw * 180) / Math.PI})`
+        )
+      }
+    }
 
     createWalkthrough(container, {
       modelSrc: VIEWER.model,
+      markerPoints: WALKTHROUGH_POIS.map((p) => p.marker),
+      onFrame,
       onProgress: setProgress,
-      onReady: () => setReady(true),
-      onError: () => setFailed(true),
-      onLockChange: setLocked,
-      onFirstMove: () => setMoved(true),
+      onReady: (info) => {
+        boundsRef.current = info.bounds
+        setBounds(info.bounds)
+        setReady(true)
+      },
+      onError: () => setError(true),
+      onFirstMove: () => setShowHint(false),
     })
       .then((engine) => {
-        if (cancelled) engine.dispose()
+        if (disposed) engine.dispose()
         else engineRef.current = engine
       })
-      .catch(() => setFailed(true))
+      .catch(() => setError(true))
 
     return () => {
-      cancelled = true
+      disposed = true
       engineRef.current?.dispose()
       engineRef.current = null
     }
   }, [])
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose()
-    window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
-  }, [onClose])
+  const mapPoint = (x: number, z: number) => {
+    if (!bounds) return [0, 0] as const
+    const w = bounds[2] - bounds[0]
+    const d = bounds[3] - bounds[1]
+    const scale = (MAP_SIZE - MAP_PAD * 2) / Math.max(w, d)
+    return [
+      MAP_SIZE / 2 + (x - (bounds[0] + bounds[2]) / 2) * scale,
+      MAP_SIZE / 2 + (z - (bounds[1] + bounds[3]) / 2) * scale,
+    ] as const
+  }
 
-  const handleMove = useCallback((x: number, y: number) => {
-    engineRef.current?.setMove(x, y)
-  }, [])
-
-  const showHint = ready && !moved
+  const poi = activePoi !== null ? WALKTHROUGH_POIS[activePoi] : null
 
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Walkthrough booth"
-      className="fixed inset-0 z-50 bg-[#dde5f0]"
+      aria-label="Virtual walkthrough booth"
+      className="fixed inset-0 z-[100] bg-[#c3cfe0]"
     >
-      <div ref={containerRef} className="absolute inset-0" />
+      <div ref={canvasRef} className="absolute inset-0 touch-none" />
 
-      {!ready && !failed && (
-        <div className="absolute inset-0 grid place-items-center">
-          <div className="w-52 text-center">
-            <p className="flex items-center justify-center gap-2 text-sm text-ink/70">
-              <Loader2 className="size-4 animate-spin" />
-              Menyiapkan booth… {Math.round(progress * 100)}%
-            </p>
-            <div className="mt-3 h-1 overflow-hidden rounded-full bg-black/10">
+      {ready &&
+        WALKTHROUGH_POIS.map((p, i) => (
+          <button
+            key={p.id}
+            ref={(el) => {
+              markerRefs.current[i] = el
+            }}
+            type="button"
+            onClick={() => goTo(i)}
+            style={{ opacity: 0, left: 0, top: 0 }}
+            className="absolute z-10 flex items-center gap-2 rounded-full bg-white/95 py-1 pl-1 pr-3 text-xs font-medium shadow-lg transition-opacity"
+          >
+            <span className="grid size-6 place-items-center rounded-full bg-brand text-white">
+              {i + 1}
+            </span>
+            {p.title}
+          </button>
+        ))}
+
+      {!ready && !error && (
+        <div className="absolute inset-0 z-20 grid place-items-center bg-ink text-white">
+          <div className="w-60 text-center">
+            <p className="text-sm">Memuat booth…</p>
+            <div className="mt-3 h-1 overflow-hidden rounded-full bg-white/20">
               <div
-                className="h-full rounded-full bg-brand transition-[width] duration-200"
-                style={{ width: `${Math.max(progress * 100, 4)}%` }}
+                className="h-full bg-white transition-[width]"
+                style={{ width: `${Math.round(progress * 100)}%` }}
               />
             </div>
           </div>
         </div>
       )}
-
-      {failed && (
-        <div className="absolute inset-0 grid place-items-center px-8 text-center text-sm text-ink/70">
-          Walkthrough gagal dimuat. Coba muat ulang halaman atau gunakan perangkat lain.
+      {error && (
+        <div className="absolute inset-0 z-20 grid place-items-center bg-ink px-6 text-center text-white">
+          Walkthrough tidak dapat dimuat di perangkat ini.
         </div>
       )}
 
-      {showHint && (
-        <div className="pointer-events-none absolute inset-x-0 top-20 flex justify-center px-4">
-          <div className="max-w-sm rounded-2xl bg-ink/85 px-5 py-4 text-center text-sm text-white shadow-xl backdrop-blur">
-            {touch ? (
-              <>
-                <p className="flex items-center justify-center gap-2 font-medium">
-                  <Hand className="size-4" /> Geser joystick untuk berjalan
-                </p>
-                <p className="mt-1 text-white/70">Geser layar untuk menoleh</p>
-              </>
-            ) : (
-              <>
-                <p className="flex items-center justify-center gap-2 font-medium">
-                  <Mouse className="size-4" />
-                  {locked ? "Gerakkan mouse untuk melihat" : "Klik layar untuk mulai"}
-                </p>
-                <p className="mt-1 text-white/70">
-                  W A S D / panah untuk berjalan · Shift untuk berlari · Esc untuk melepas mouse
-                </p>
-              </>
-            )}
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label="Tutup walkthrough"
+        className="absolute right-4 top-4 z-30 grid size-10 place-items-center rounded-full bg-white/90 shadow-lg"
+      >
+        <X className="size-5" />
+      </button>
+
+      {ready && showHint && (
+        <div className="pointer-events-none absolute left-1/2 top-5 z-20 w-[min(92vw,26rem)] -translate-x-1/2 rounded-2xl bg-ink/85 px-4 py-3 text-center text-sm text-white backdrop-blur">
+          {coarse
+            ? "Geser layar untuk menoleh, gunakan joystick untuk berjalan"
+            : "Klik untuk mengunci mouse · WASD berjalan · Shift lari · 1–4 pindah titik · Esc keluar"}
+        </div>
+      )}
+
+      {ready && bounds && (
+        <div className="absolute left-4 top-4 z-20 rounded-2xl bg-white/90 p-2 shadow-lg backdrop-blur">
+          <svg
+            viewBox={`0 0 ${MAP_SIZE} ${MAP_SIZE}`}
+            className="size-28 md:size-36"
+            aria-label="Denah mini"
+          >
+            {(() => {
+              const [x1, y1] = mapPoint(bounds[0], bounds[1])
+              const [x2, y2] = mapPoint(bounds[2], bounds[3])
+              return (
+                <rect
+                  x={x1}
+                  y={y1}
+                  width={x2 - x1}
+                  height={y2 - y1}
+                  rx={2}
+                  className="fill-slate-100 stroke-slate-300"
+                />
+              )
+            })()}
+            {WALKTHROUGH_POIS.map((p, i) => {
+              const [cx, cy] = mapPoint(p.marker[0], p.marker[2])
+              return (
+                <g
+                  key={p.id}
+                  onClick={() => goTo(i)}
+                  className="cursor-pointer"
+                >
+                  <circle cx={cx} cy={cy} r={6} className="fill-brand" />
+                  <text
+                    x={cx}
+                    y={cy + 2.6}
+                    textAnchor="middle"
+                    className="fill-white text-[7px] font-semibold"
+                  >
+                    {i + 1}
+                  </text>
+                </g>
+              )
+            })}
+            <g ref={dotRef}>
+              <path d="M0 0 L-9 -16 A18 18 0 0 1 9 -16 Z" className="fill-ink/25" />
+              <circle r={3.2} className="fill-ink stroke-white" strokeWidth={1} />
+            </g>
+          </svg>
+        </div>
+      )}
+
+      {ready && poi && (
+        <div className="absolute bottom-28 left-1/2 z-20 w-[min(92vw,24rem)] -translate-x-1/2 rounded-2xl bg-white p-4 shadow-xl md:bottom-24">
+          <div className="flex items-start gap-3">
+            <span className="grid size-8 shrink-0 place-items-center rounded-full bg-brand text-white">
+              <MapPin className="size-4" />
+            </span>
+            <div className="flex-1">
+              <p className="font-semibold">{poi.title}</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {poi.description}
+              </p>
+            </div>
+            <button
+              type="button"
+              aria-label="Tutup info"
+              onClick={() => setActivePoi(null)}
+            >
+              <X className="size-4 text-muted-foreground" />
+            </button>
           </div>
         </div>
       )}
 
-      {ready && touch && <Joystick onMove={handleMove} />}
-
-      <Button
-        type="button"
-        size="icon"
-        onClick={onClose}
-        aria-label="Keluar dari walkthrough"
-        className="absolute right-4 top-4 size-11 rounded-full bg-ink/80 text-white hover:bg-ink"
-      >
-        <X />
-      </Button>
+      {ready && (
+        <div className="absolute inset-x-0 bottom-5 z-20 flex items-end justify-between px-5">
+          {coarse ? (
+            <Joystick onMove={(x, y) => engineRef.current?.setMove(x, y)} />
+          ) : (
+            <span />
+          )}
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <a
+              href="#ar"
+              onClick={onClose}
+              className="rounded-full bg-white/95 px-5 py-2.5 text-center text-sm font-medium shadow-lg"
+            >
+              Lihat dalam AR
+            </a>
+            <a
+              href={PROPOSAL_URL}
+              className="rounded-full bg-brand px-5 py-2.5 text-center text-sm font-medium text-white shadow-lg"
+            >
+              Request Proposal
+            </a>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
 
-export function WalkthroughSection() {
-  const [open, setOpen] = useState(false)
-  const close = useCallback(() => setOpen(false), [])
+function Joystick({ onMove }: { onMove: (x: number, y: number) => void }) {
+  const knobRef = useRef<HTMLDivElement>(null)
+  const padRef = useRef<HTMLDivElement>(null)
+  const RADIUS = 44
+
+  const update = (e: React.PointerEvent) => {
+    const rect = padRef.current?.getBoundingClientRect()
+    if (!rect) return
+    let dx = e.clientX - (rect.left + rect.width / 2)
+    let dy = e.clientY - (rect.top + rect.height / 2)
+    const len = Math.hypot(dx, dy)
+    if (len > RADIUS) {
+      dx = (dx / len) * RADIUS
+      dy = (dy / len) * RADIUS
+    }
+    if (knobRef.current) {
+      knobRef.current.style.transform = `translate(${dx}px, ${dy}px)`
+    }
+    onMove(dx / RADIUS, -dy / RADIUS)
+  }
+
+  const reset = () => {
+    if (knobRef.current) knobRef.current.style.transform = "translate(0,0)"
+    onMove(0, 0)
+  }
 
   return (
-    <section
-      id="walkthrough"
-      className="mx-auto max-w-6xl scroll-mt-14 px-5 py-20 md:py-28"
+    <div
+      ref={padRef}
+      onPointerDown={(e) => {
+        e.currentTarget.setPointerCapture(e.pointerId)
+        update(e)
+      }}
+      onPointerMove={(e) => {
+        if (e.buttons || e.pointerType === "touch") update(e)
+      }}
+      onPointerUp={reset}
+      onPointerCancel={reset}
+      className="relative grid size-28 touch-none place-items-center rounded-full bg-white/60 backdrop-blur"
     >
-      <div className="max-w-2xl">
-        <p className="text-xs font-medium uppercase tracking-[0.18em] text-brand">
-          Walkthrough
-        </p>
-        <h2 className="mt-3 text-balance text-3xl font-semibold tracking-tight md:text-4xl">
-          Masuk dan Jelajahi Booth
-        </h2>
-        <p className="mt-4 leading-relaxed text-muted-foreground">
-          Berjalan langsung di dalam booth dari sudut pandang pengunjung
-          pameran sebelum satu panel pun diproduksi.
-        </p>
-      </div>
-
-      <div className="relative mt-10 aspect-[4/3] overflow-hidden rounded-3xl border border-border bg-muted md:aspect-[21/9]">
-        <Image
-          src={VIEWER.poster}
-          alt="Cuplikan interior booth pameran"
-          fill
-          sizes="(min-width: 1152px) 1152px, 100vw"
-          className="object-cover"
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-transparent" />
-        <div className="absolute inset-x-0 bottom-0 flex flex-col items-start gap-4 p-6 md:flex-row md:items-end md:justify-between md:p-10">
-          <ul className="flex flex-wrap gap-x-5 gap-y-2 text-xs font-medium text-white/85">
-            <li className="flex items-center gap-1.5">
-              <Mouse className="size-4" /> WASD + mouse
-            </li>
-            <li className="flex items-center gap-1.5">
-              <Hand className="size-4" /> Joystick di HP
-            </li>
-            <li className="flex items-center gap-1.5">
-              <MoveUp className="size-4" /> Skala nyata 1:1
-            </li>
-          </ul>
-          <Button
-            type="button"
-            size="lg"
-            onClick={() => setOpen(true)}
-            className="h-12 rounded-full bg-white px-6 text-sm text-ink hover:bg-white/90"
-          >
-            <Footprints /> Masuk ke Booth
-          </Button>
-        </div>
-      </div>
-
-      {open && <WalkthroughOverlay onClose={close} />}
-    </section>
+      <Move className="absolute size-5 text-ink/30" />
+      <div
+        ref={knobRef}
+        className="size-12 rounded-full bg-white shadow-lg"
+      />
+    </div>
   )
 }

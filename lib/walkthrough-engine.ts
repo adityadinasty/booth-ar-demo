@@ -1,7 +1,24 @@
 import type { Object3D, Mesh, Material, Vector3 } from "three"
 
+export type WalkthroughInfo = {
+  /** Batas denah (meter, relatif pusat): [minX, minZ, maxX, maxZ] */
+  bounds: [number, number, number, number]
+}
+
+export type Marker = { x: number; y: number; visible: boolean; distance: number }
+
+export type FrameState = {
+  x: number
+  z: number
+  yaw: number
+  markers: Marker[]
+}
+
 export type WalkthroughOptions = {
   modelSrc: string
+  /** Titik 3D (meter, relatif pusat) yang diproyeksikan ke layar sebagai penanda. */
+  markerPoints?: [number, number, number][]
+  onFrame?: (state: FrameState) => void
   /** Faktor skala model ke meter (mis. model berunit desimeter → 0.1). Default 1. */
   unitScale?: number
   /** Titik pusat denah (satuan asli model) [x, z]. Default: pusat bounding box. */
@@ -10,7 +27,7 @@ export type WalkthroughOptions = {
   start?: [number, number]
   eyeHeight?: number
   onProgress?: (ratio: number) => void
-  onReady?: () => void
+  onReady?: (info: WalkthroughInfo) => void
   onError?: (error: unknown) => void
   onLockChange?: (locked: boolean) => void
   onFirstMove?: () => void
@@ -22,6 +39,8 @@ export type WalkthroughEngine = {
   setMove(x: number, y: number): void
   look(dx: number, dy: number): void
   requestLock(): void
+  /** Pindah ke (x, z) dan menghadap (lookX, lookZ), dalam meter relatif pusat. */
+  teleport(x: number, z: number, lookX: number, lookZ: number): void
 }
 
 const WALK_SPEED = 1.8
@@ -133,6 +152,7 @@ export async function createWalkthrough(
       setMove() {},
       look() {},
       requestLock() {},
+      teleport() {},
     }
   }
 
@@ -168,7 +188,14 @@ export async function createWalkthrough(
     }
   })
 
-  options.onReady?.()
+  options.onReady?.({
+    bounds: [
+      box.min.x - originX,
+      box.min.z - originZ,
+      box.max.x - originX,
+      box.max.z - originZ,
+    ],
+  })
 
   // --- Input & gerak ---
   const keys = new Set<string>()
@@ -261,6 +288,10 @@ export async function createWalkthrough(
   }
 
   let last = performance.now()
+  const markerVectors = (options.markerPoints ?? []).map(
+    ([x, y, z]) => new THREE.Vector3(x, y, z)
+  )
+  const projected = new THREE.Vector3()
   let frame = 0
 
   const tick = () => {
@@ -302,6 +333,21 @@ export async function createWalkthrough(
 
     camera.rotation.set(pitch, yaw, 0)
     renderer.render(scene, camera)
+
+    if (options.onFrame) {
+      const w = container.clientWidth
+      const h = container.clientHeight
+      const markers = markerVectors.map((v) => {
+        projected.copy(v).project(camera)
+        return {
+          x: (projected.x * 0.5 + 0.5) * w,
+          y: (-projected.y * 0.5 + 0.5) * h,
+          visible: projected.z < 1 && Math.abs(projected.x) < 1.05 && Math.abs(projected.y) < 1.05,
+          distance: camera.position.distanceTo(v),
+        }
+      })
+      options.onFrame({ x: camera.position.x, z: camera.position.z, yaw, markers })
+    }
   }
   frame = requestAnimationFrame(tick)
 
@@ -311,6 +357,11 @@ export async function createWalkthrough(
       joystick.y = y
     },
     look: applyLook,
+    teleport(x, z, lookX, lookZ) {
+      camera.position.set(x, eyeHeight, z)
+      yaw = Math.atan2(x - lookX, z - lookZ)
+      pitch = 0
+    },
     requestLock() {
       const req = renderer.domElement.requestPointerLock?.()
       if (req && typeof (req as Promise<void>).catch === "function") {

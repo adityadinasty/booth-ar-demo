@@ -124,6 +124,48 @@ export const VIEWER = {
   iosModel: undefined as string | undefined,
 } as const
 
+export type WalkthroughPoi = {
+  id: string
+  title: string
+  description: string
+  /** Letak penanda 3D [x, y, z] dalam meter relatif pusat booth. */
+  marker: [number, number, number]
+  /** Posisi berdiri saat berpindah ke titik ini [x, z]; pandangan diarahkan ke penanda. */
+  stand: [number, number]
+}
+
+// Koordinat spesifik terhadap model aktif (modernbooth.glb); sesuaikan bila model diganti.
+export const WALKTHROUGH_POIS: WalkthroughPoi[] = [
+  {
+    id: "entrance",
+    title: "Pintu Masuk",
+    description: "Sisi depan booth: kesan pertama bagi pengunjung yang melintas.",
+    marker: [0, 2.4, 2.4],
+    stand: [-1.2, 4.6],
+  },
+  {
+    id: "display",
+    title: "Area Display Utama",
+    description: "Titik fokus booth untuk produk dan presentasi brand.",
+    marker: [1.25, 1.3, 0],
+    stand: [-1, 1.6],
+  },
+  {
+    id: "wood-wall",
+    title: "Dinding Kayu",
+    description: "Aksen hangat dari panel kayu vertikal sebagai latar suasana.",
+    marker: [-3, 1.7, 0],
+    stand: [-1.5, 0],
+  },
+  {
+    id: "back-panel",
+    title: "Panel Belakang",
+    description: "Area belakang untuk branding dan ruang diskusi bersama klien.",
+    marker: [0.5, 2, -2.4],
+    stand: [0.8, 0.2],
+  },
+]
+
 export const AR_IMAGE = {
   src: "/img/ar.png",
   alt: "Tampilan kamera smartphone yang menempatkan model booth secara AR di lantai hall pameran",
