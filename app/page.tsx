@@ -7,6 +7,7 @@ import { HeroSection } from "@/components/hero-section"
 import { ProjectInfo } from "@/components/project-info"
 import { SiteHeader } from "@/components/site-header"
 import { StorySection } from "@/components/story-section"
+import { WalkthroughSection } from "@/components/walkthrough-section"
 import { BRAND_NAME } from "@/lib/constants"
 
 export default function Page() {
@@ -16,6 +17,7 @@ export default function Page() {
       <main id="top" className="bg-white text-ink">
         <HeroSection />
         <StorySection />
+        <WalkthroughSection />
         <ProjectInfo />
         <GallerySection />
         <ViewerSection />
